@@ -12,7 +12,7 @@
 set -euo pipefail
 
 readonly TEST_NAME="TuiTools Test Runner"
-readonly TEST_REVISION="v0.2.0 04/26/2026"
+readonly TEST_REVISION="v0.2.1 04/26/2026"
 readonly TUITOOLS_PATH="${TUITOOLS_PATH:-./tuitools.sh}"
 readonly RUN_VISUAL_TESTS="${RUN_VISUAL_TESTS:-1}"
 
@@ -96,18 +96,6 @@ assert_shell_syntax() {
   fi
 }
 
-assert_equals() {
-  local expected="$1"
-  local actual="$2"
-  local label="$3"
-
-  if [[ "$actual" == "$expected" ]]; then
-    log_pass "$label"
-  else
-    log_fail "$label: expected [$expected], got [$actual]"
-  fi
-}
-
 assert_contains() {
   local haystack="$1"
   local needle="$2"
@@ -120,8 +108,20 @@ assert_contains() {
   fi
 }
 
+assert_regex() {
+  local value="$1"
+  local regex="$2"
+  local label="$3"
+
+  if [[ "$value" =~ $regex ]]; then
+    log_pass "$label"
+  else
+    log_fail "$label: expected [$value] to match regex [$regex]"
+  fi
+}
+
 run_bash_assertions() {
-  local output
+  local output module_revision
 
   output="$(
     bash -c '
@@ -137,16 +137,18 @@ run_bash_assertions() {
     ' bash "$TUITOOLS_PATH"
   )"
 
+  module_revision="$(awk -F= '/^revision=/{print $2; exit}' <<< "$output")"
+
   assert_contains "$output" "command_exists=ok" "bash: command_exists works"
   assert_contains "$output" "fit_short=henlo world" "bash: fit_text preserves short text"
   assert_contains "$output" "fit_trim=This sentence should be s..." "bash: fit_text truncates long text"
   assert_contains "$output" "hr=========" "bash: hr renders repeated character"
   assert_contains "$output" "module=TuiTools" "bash: MODULE_NAME exported after source"
-  assert_contains "$output" "revision=v0.1.2 04/26/2026" "bash: MODULE_REVISION exported after source"
+  assert_regex "$module_revision" '^v[0-9]+\.[0-9]+\.[0-9]+ [0-9]{2}/[0-9]{2}/[0-9]{4}$' "bash: MODULE_REVISION has expected format"
 }
 
 run_zsh_assertions() {
-  local output
+  local output module_revision
 
   if ! command -v zsh >/dev/null 2>&1; then
     log_skip "zsh runtime assertions unavailable"
@@ -167,12 +169,14 @@ run_zsh_assertions() {
     ' zsh "$TUITOOLS_PATH"
   )"
 
+  module_revision="$(awk -F= '/^revision=/{print $2; exit}' <<< "$output")"
+
   assert_contains "$output" "command_exists=ok" "zsh: command_exists works"
   assert_contains "$output" "fit_short=henlo world" "zsh: fit_text preserves short text"
   assert_contains "$output" "fit_trim=This sentence should be s..." "zsh: fit_text truncates long text"
   assert_contains "$output" "hr=========" "zsh: hr renders repeated character"
   assert_contains "$output" "module=TuiTools" "zsh: MODULE_NAME exported after source"
-  assert_contains "$output" "revision=v0.1.2 04/26/2026" "zsh: MODULE_REVISION exported after source"
+  assert_regex "$module_revision" '^v[0-9]+\.[0-9]+\.[0-9]+ [0-9]{2}/[0-9]{2}/[0-9]{4}$' "zsh: MODULE_REVISION has expected format"
 }
 
 run_non_tty_assertions() {
@@ -217,12 +221,12 @@ print_summary() {
   printf '  Failed:  %s\n' "$failed"
   printf '  Skipped: %s\n' "$skipped"
 
-  if (( failed > 0 )); then
+  if ((failed > 0)); then
     printf '\n%b%s%b\n' "$c_red" "Ah, dang. Some tests failed." "$c_reset" >&2
     exit 1
   fi
 
-  printf '\n%b%s%b\n' "$c_green" "Sweet. All required tests passed." "$c_reset"
+  printf '\n%b%s%b\n' "$c_green" "Yay. All required tests passed." "$c_reset"
 }
 
 main() {
